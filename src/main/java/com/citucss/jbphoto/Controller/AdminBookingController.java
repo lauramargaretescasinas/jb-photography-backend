@@ -14,21 +14,24 @@ import java.util.List;
 public class AdminBookingController {
     private final BookingService bookingService;
 
-    public AdminBookingController(BookingService bookingService) { this.bookingService = bookingService; }
+    public AdminBookingController(BookingService bookingService) {
+        this.bookingService = bookingService;
+    }
 
     @GetMapping
     public List<BookingAdminResponse> list(@RequestParam(required = false) BookingStatus status) {
         return bookingService.list(status);
     }
 
-    // TEMPORARY: adminId comes from the URL until admin login is built
     @PutMapping("/{referenceCode}/confirm")
-    public BookingAdminResponse confirm(@PathVariable String referenceCode, @RequestParam Integer adminId) {
+    public BookingAdminResponse confirm(@PathVariable String referenceCode,
+                                        @SessionAttribute(AdminAuthController.SESSION_KEY) Integer adminId) {
         return bookingService.confirm(referenceCode, adminId);
     }
 
     @PutMapping("/{referenceCode}/decline")
-    public BookingAdminResponse decline(@PathVariable String referenceCode, @RequestParam Integer adminId,
+    public BookingAdminResponse decline(@PathVariable String referenceCode,
+                                        @SessionAttribute(AdminAuthController.SESSION_KEY) Integer adminId,
                                         @Valid @RequestBody DeclineRequest request) {
         return bookingService.decline(referenceCode, request.remarks(), adminId);
     }
