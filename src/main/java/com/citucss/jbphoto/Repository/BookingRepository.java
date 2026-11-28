@@ -10,6 +10,6 @@ import java.util.Optional;
 public interface BookingRepository extends JpaRepository<Booking, Integer> {
     Optional<Booking> findByReferenceCode(String referenceCode);
     boolean existsBySlotId(int slotId);
-    List<Booking> findAllByOrderByCreatedAtDesc();
-    List<Booking> findByStatusOrderByCreatedAtDesc(BookingStatus status);
+    List<Booking> findAllByOrderByServiceCreatedAtDesc();
+    List<Booking> findByStatusOrderByServiceCreatedAtDesc(BookingStatus status);
 }

@@ -5,13 +5,16 @@ import com.citucss.jbphoto.Dto.BookingRequest;
 import com.citucss.jbphoto.Dto.BookingTrackResponse;
 import com.citucss.jbphoto.Entity.Admin;
 import com.citucss.jbphoto.Entity.Booking;
+import com.citucss.jbphoto.Entity.ServiceRecord;
 import com.citucss.jbphoto.Entity.TimeSlot;
 import com.citucss.jbphoto.Enums.BookingStatus;
 import com.citucss.jbphoto.Enums.BookingType;
+import com.citucss.jbphoto.Enums.ServiceType;
 import com.citucss.jbphoto.Enums.SlotStatus;
 import com.citucss.jbphoto.Exceptions.ApiException;
 import com.citucss.jbphoto.Repository.AdminRepository;
 import com.citucss.jbphoto.Repository.BookingRepository;
+import com.citucss.jbphoto.Repository.ServiceRecordRepository;
 import com.citucss.jbphoto.Repository.TimeSlotRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,11 +25,14 @@ import java.util.List;
 @Service
 public class BookingService {
     private final BookingRepository bookingRepo;
+    private final ServiceRecordRepository serviceRepo;
     private final TimeSlotRepository slotRepo;
     private final AdminRepository adminRepo;
 
-    public BookingService(BookingRepository bookingRepo, TimeSlotRepository slotRepo, AdminRepository adminRepo) {
+    public BookingService(BookingRepository bookingRepo, ServiceRecordRepository serviceRepo,
+                          TimeSlotRepository slotRepo, AdminRepository adminRepo) {
         this.bookingRepo = bookingRepo;
+        this.serviceRepo = serviceRepo;
         this.slotRepo = slotRepo;
         this.adminRepo = adminRepo;
     }
@@ -47,9 +53,16 @@ public class BookingService {
                     "That time slot is no longer available. Please choose another one.");
         }
 
+        // 1. The shared service row. The type is set here and only here.
+        ServiceRecord service = new ServiceRecord();
+        service.setServiceType(ServiceType.BOOKING);
+        service.setClientName(req.clientName().trim());
+        service.setContactNumber(req.contactNumber().trim());
+        service = serviceRepo.save(service);
+
+        // 2. The booking that belongs to it
         Booking booking = new Booking();
-        booking.setClientName(req.clientName().trim());
-        booking.setContactNumber(req.contactNumber().trim());
+        booking.setService(service);
         booking.setBookingType(req.bookingType());
         booking.setVenueDetails(venue == null || venue.isEmpty() ? null : venue);
         booking.setStatus(BookingStatus.PENDING);
@@ -57,6 +70,7 @@ public class BookingService {
         booking.setReferenceCode(ReferenceCodeUtil.temp());
         booking = bookingRepo.save(booking);
 
+        // 3. The real code comes from the booking's own id
         booking.setReferenceCode(ReferenceCodeUtil.format("BK", booking.getId()));
         slot.setStatus(SlotStatus.HELD);
         return toTrackResponse(booking);
@@ -72,8 +86,8 @@ public class BookingService {
     @Transactional(readOnly = true)
     public List<BookingAdminResponse> list(BookingStatus status) {
         List<Booking> bookings = (status == null)
-                ? bookingRepo.findAllByOrderByCreatedAtDesc()
-                : bookingRepo.findByStatusOrderByCreatedAtDesc(status);
+                ? bookingRepo.findAllByOrderByServiceCreatedAtDesc()
+                : bookingRepo.findByStatusOrderByServiceCreatedAtDesc(status);
         return bookings.stream().map(this::toAdminResponse).toList();
     }
 
@@ -94,7 +108,7 @@ public class BookingService {
 
         slot.setStatus(SlotStatus.BOOKED);
         booking.setStatus(BookingStatus.CONFIRMED);
-        booking.setHandledBy(admin);
+        booking.getService().setHandledBy(admin);
         return toAdminResponse(booking);
     }
 
@@ -112,8 +126,8 @@ public class BookingService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Time slot not found."));
         slot.setStatus(SlotStatus.OPEN);
         booking.setStatus(BookingStatus.DECLINED);
-        booking.setRemarks(remarks.trim());
-        booking.setHandledBy(admin);
+        booking.getService().setRemarks(remarks.trim());
+        booking.getService().setHandledBy(admin);
         return toAdminResponse(booking);
     }
 
@@ -152,9 +166,10 @@ public class BookingService {
 
     private BookingAdminResponse toAdminResponse(Booking b) {
         TimeSlot s = b.getSlot();
-        return new BookingAdminResponse(b.getId(), b.getReferenceCode(), b.getClientName(), b.getContactNumber(),
-                b.getBookingType(), b.getVenueDetails(), b.getStatus(), b.getRemarks(), s.getId(),
+        ServiceRecord sv = b.getService();
+        return new BookingAdminResponse(b.getId(), b.getReferenceCode(), sv.getClientName(), sv.getContactNumber(),
+                b.getBookingType(), b.getVenueDetails(), b.getStatus(), sv.getRemarks(), s.getId(),
                 s.getSlotDate(), s.getStartTime(), s.getEndTime(),
-                b.getHandledBy() == null ? null : b.getHandledBy().getFullName(), b.getCreatedAt());
+                sv.getHandledBy() == null ? null : sv.getHandledBy().getFullName(), sv.getCreatedAt());
     }
 }

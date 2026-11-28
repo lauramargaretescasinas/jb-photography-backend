@@ -3,7 +3,6 @@ package com.citucss.jbphoto.Entity;
 import com.citucss.jbphoto.Enums.BookingStatus;
 import com.citucss.jbphoto.Enums.BookingType;
 import jakarta.persistence.*;
-import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "bookings")
@@ -13,14 +12,12 @@ public class Booking {
     @Column(name = "booking_id")
     private int id;
 
+    @OneToOne(optional = false)
+    @JoinColumn(name = "service_id", nullable = false, unique = true)
+    private ServiceRecord service;
+
     @Column(name = "reference_code", nullable = false, unique = true, length = 20)
     private String referenceCode;
-
-    @Column(name = "client_name", nullable = false, length = 100)
-    private String clientName;
-
-    @Column(name = "contact_number", nullable = false, length = 20)
-    private String contactNumber;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "booking_type", nullable = false)
@@ -33,44 +30,24 @@ public class Booking {
     @Column(nullable = false)
     private BookingStatus status = BookingStatus.PENDING;
 
-    @Column(length = 255)
-    private String remarks;
-
     @ManyToOne(optional = false)
     @JoinColumn(name = "slot_id", nullable = false)
     private TimeSlot slot;
-
-    @ManyToOne
-    @JoinColumn(name = "handled_by")
-    private Admin handledBy;
-
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-
-    @PrePersist
-    void onCreate() { createdAt = LocalDateTime.now(); }
 
     public Booking() {}
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
+    public ServiceRecord getService() { return service; }
+    public void setService(ServiceRecord service) { this.service = service; }
     public String getReferenceCode() { return referenceCode; }
     public void setReferenceCode(String referenceCode) { this.referenceCode = referenceCode; }
-    public String getClientName() { return clientName; }
-    public void setClientName(String clientName) { this.clientName = clientName; }
-    public String getContactNumber() { return contactNumber; }
-    public void setContactNumber(String contactNumber) { this.contactNumber = contactNumber; }
     public BookingType getBookingType() { return bookingType; }
     public void setBookingType(BookingType bookingType) { this.bookingType = bookingType; }
     public String getVenueDetails() { return venueDetails; }
     public void setVenueDetails(String venueDetails) { this.venueDetails = venueDetails; }
     public BookingStatus getStatus() { return status; }
     public void setStatus(BookingStatus status) { this.status = status; }
-    public String getRemarks() { return remarks; }
-    public void setRemarks(String remarks) { this.remarks = remarks; }
     public TimeSlot getSlot() { return slot; }
     public void setSlot(TimeSlot slot) { this.slot = slot; }
-    public Admin getHandledBy() { return handledBy; }
-    public void setHandledBy(Admin handledBy) { this.handledBy = handledBy; }
-    public LocalDateTime getCreatedAt() { return createdAt; }
 }
