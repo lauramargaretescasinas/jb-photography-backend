@@ -4,8 +4,12 @@ import com.citucss.jbphoto.Enums.QuotationStatus;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 
+/**
+ * Objective 2 child table. The data shared with bookings and print orders
+ * (client name, contact number, admin remarks, handled_by, created_at)
+ * lives in the services table and is reached through {@link #service}.
+ */
 @Entity
 @Table(name = "quotation_requests")
 public class QuotationRequest {
@@ -15,18 +19,22 @@ public class QuotationRequest {
     @Column(name = "quotation_id")
     private Integer quotationId;
 
+    // One-to-one link to the shared services row (service_id is unique here)
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "service_id", nullable = false, unique = true)
+    private ServiceRecord service;
+
+    // Own reference code with the Q prefix, for example Q-0007
     @Column(name = "reference_code", unique = true, nullable = false)
     private String referenceCode;
 
-    @Column(name = "client_name", nullable = false)
-    private String clientName;
-
     private String organization;
 
-    @Column(name = "contact_number", nullable = false)
-    private String contactNumber;
-
     private String email;
+
+    // Notes written by the client when submitting (admin remarks live in services.remarks)
+    @Column(name = "client_notes", columnDefinition = "TEXT")
+    private String clientNotes;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "package_id", nullable = false)
@@ -41,45 +49,38 @@ public class QuotationRequest {
     @Column(name = "discount_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal discountAmount;
 
+    // The system's estimate at submission time
     @Column(name = "estimated_total", nullable = false, precision = 10, scale = 2)
     private BigDecimal estimatedTotal;
 
+    // The price confirmed by the admin (empty until the request is Quoted)
     @Column(name = "final_price", precision = 10, scale = 2)
     private BigDecimal finalPrice;
 
-    @Column(columnDefinition = "TEXT")
-    private String remarks;
-
+    // Status stays here because each service type has its own status list
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private QuotationStatus status;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "reviewed_by")
-    private Admin reviewedBy;
-
-    @Column(name = "submitted_at", nullable = false)
-    private LocalDateTime submittedAt;
 
     public QuotationRequest() {}
 
     public Integer getQuotationId() { return quotationId; }
     public void setQuotationId(Integer quotationId) { this.quotationId = quotationId; }
 
+    public ServiceRecord getService() { return service; }
+    public void setService(ServiceRecord service) { this.service = service; }
+
     public String getReferenceCode() { return referenceCode; }
     public void setReferenceCode(String referenceCode) { this.referenceCode = referenceCode; }
-
-    public String getClientName() { return clientName; }
-    public void setClientName(String clientName) { this.clientName = clientName; }
 
     public String getOrganization() { return organization; }
     public void setOrganization(String organization) { this.organization = organization; }
 
-    public String getContactNumber() { return contactNumber; }
-    public void setContactNumber(String contactNumber) { this.contactNumber = contactNumber; }
-
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
+
+    public String getClientNotes() { return clientNotes; }
+    public void setClientNotes(String clientNotes) { this.clientNotes = clientNotes; }
 
     public PhotographyPackage getPhotographyPackage() { return photographyPackage; }
     public void setPhotographyPackage(PhotographyPackage photographyPackage) { this.photographyPackage = photographyPackage; }
@@ -99,15 +100,6 @@ public class QuotationRequest {
     public BigDecimal getFinalPrice() { return finalPrice; }
     public void setFinalPrice(BigDecimal finalPrice) { this.finalPrice = finalPrice; }
 
-    public String getRemarks() { return remarks; }
-    public void setRemarks(String remarks) { this.remarks = remarks; }
-
     public QuotationStatus getStatus() { return status; }
     public void setStatus(QuotationStatus status) { this.status = status; }
-
-    public Admin getReviewedBy() { return reviewedBy; }
-    public void setReviewedBy(Admin reviewedBy) { this.reviewedBy = reviewedBy; }
-
-    public LocalDateTime getSubmittedAt() { return submittedAt; }
-    public void setSubmittedAt(LocalDateTime submittedAt) { this.submittedAt = submittedAt; }
 }

@@ -108,6 +108,7 @@ public class PackageService {
             return Map.of("action", "DEACTIVATED", "message", "Package has existing quotations and was deactivated.");
         }
 
+        addOnRepository.deleteAll(addOnRepository.findByPhotographyPackagePackageId(packageId));
         packageRepository.delete(pkg);
         return Map.of("action", "DELETED", "message", "Package permanently deleted.");
     }

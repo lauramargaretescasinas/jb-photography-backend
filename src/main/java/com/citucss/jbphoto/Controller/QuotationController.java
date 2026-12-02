@@ -1,7 +1,7 @@
 package com.citucss.jbphoto.Controller;
 
-import com.citucss.jbphoto.Dto.QuotationResponse;
 import com.citucss.jbphoto.Dto.QuotationSubmitRequest;
+import com.citucss.jbphoto.Dto.QuotationTrackResponse;
 import com.citucss.jbphoto.Service.QuotationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -23,14 +23,16 @@ public class QuotationController {
         this.quotationService = quotationService;
     }
 
+    // Client: submit a quotation request
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public QuotationResponse submitQuotation(@Valid @RequestBody QuotationSubmitRequest request) {
+    public QuotationTrackResponse submitQuotation(@Valid @RequestBody QuotationSubmitRequest request) {
         return quotationService.submitQuotation(request);
     }
 
+    // Client: track by Q- code. Shows the final price and canBook once the status is Quoted.
     @GetMapping("/track/{referenceCode}")
-    public QuotationResponse trackQuotation(@PathVariable String referenceCode) {
+    public QuotationTrackResponse trackQuotation(@PathVariable String referenceCode) {
         return quotationService.trackQuotation(referenceCode);
     }
 }

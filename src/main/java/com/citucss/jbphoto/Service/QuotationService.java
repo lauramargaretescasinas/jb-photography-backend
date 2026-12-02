@@ -6,26 +6,29 @@ import com.citucss.jbphoto.Dto.QuotationAddOnResponse;
 import com.citucss.jbphoto.Dto.QuotationResponse;
 import com.citucss.jbphoto.Dto.QuotationReviewRequest;
 import com.citucss.jbphoto.Dto.QuotationSubmitRequest;
+import com.citucss.jbphoto.Dto.QuotationTrackResponse;
 import com.citucss.jbphoto.Entity.Admin;
 import com.citucss.jbphoto.Entity.PackageAddOn;
 import com.citucss.jbphoto.Entity.PhotographyPackage;
 import com.citucss.jbphoto.Entity.QuotationAddOn;
 import com.citucss.jbphoto.Entity.QuotationAddOnId;
 import com.citucss.jbphoto.Entity.QuotationRequest;
+import com.citucss.jbphoto.Entity.ServiceRecord;
 import com.citucss.jbphoto.Enums.QuotationStatus;
+import com.citucss.jbphoto.Enums.ServiceType;
 import com.citucss.jbphoto.Exceptions.ApiException;
 import com.citucss.jbphoto.Repository.AdminRepository;
 import com.citucss.jbphoto.Repository.PackageAddOnRepository;
 import com.citucss.jbphoto.Repository.PhotographyPackageRepository;
 import com.citucss.jbphoto.Repository.QuotationAddOnRepository;
 import com.citucss.jbphoto.Repository.QuotationRequestRepository;
+import com.citucss.jbphoto.Repository.ServiceRecordRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -34,23 +37,28 @@ import java.util.Set;
 @Service
 public class QuotationService {
 
+    private static final int REMARKS_MAX_LENGTH = 255; // services.remarks is varchar(255)
+
     private final QuotationRequestRepository quotationRepository;
     private final QuotationAddOnRepository quotationAddOnRepository;
     private final PhotographyPackageRepository packageRepository;
     private final PackageAddOnRepository addOnRepository;
     private final AdminRepository adminRepository;
+    private final ServiceRecordRepository serviceRepository;
 
     public QuotationService(
             QuotationRequestRepository quotationRepository,
             QuotationAddOnRepository quotationAddOnRepository,
             PhotographyPackageRepository packageRepository,
             PackageAddOnRepository addOnRepository,
-            AdminRepository adminRepository) {
+            AdminRepository adminRepository,
+            ServiceRecordRepository serviceRepository) {
         this.quotationRepository = quotationRepository;
         this.quotationAddOnRepository = quotationAddOnRepository;
         this.packageRepository = packageRepository;
         this.addOnRepository = addOnRepository;
         this.adminRepository = adminRepository;
+        this.serviceRepository = serviceRepository;
     }
 
     // Client: live cost estimator
@@ -71,10 +79,10 @@ public class QuotationService {
         );
     }
 
-    // Client: submit quotation request (recalculates price server-side and issues QT- reference code)
+    // Client: submit a quotation request.
+    // Creates the shared services row first, then the quotation, and issues the Q- reference code.
     @Transactional
-    public QuotationResponse submitQuotation(QuotationSubmitRequest request) {
-        // Required contact details (checked before anything is saved)
+    public QuotationTrackResponse submitQuotation(QuotationSubmitRequest request) {
         if (request.clientName() == null || request.clientName().isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Client name is required.");
         }
@@ -82,90 +90,101 @@ public class QuotationService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Contact number is required.");
         }
 
+        // The price is always recalculated on the server. Nothing from the client is trusted.
         CalculationResult calc = computePricing(
                 request.packageId(),
                 request.headcount(),
                 request.addOnIds());
 
+        // 1. Shared record (client name, contact number, created_at). Remarks and handled_by stay empty.
+        ServiceRecord service = new ServiceRecord();
+        service.setServiceType(ServiceType.QUOTATION);
+        service.setClientName(request.clientName().trim());
+        service.setContactNumber(request.contactNumber().trim());
+        service = serviceRepository.save(service);
+
+        // 2. The quotation itself
         QuotationRequest quotation = new QuotationRequest();
-        // Temporary unique value so the first save succeeds. The real QT- code needs the ID.
+        quotation.setService(service);
+        // Temporary unique value so the first save succeeds. The real Q- code needs the ID.
         quotation.setReferenceCode(ReferenceCodeUtil.temp());
-        quotation.setClientName(request.clientName().trim());
         quotation.setOrganization(request.organization());
-        quotation.setContactNumber(request.contactNumber().trim());
         quotation.setEmail(request.email());
+        quotation.setClientNotes(request.clientNotes());
         quotation.setPhotographyPackage(calc.photographyPackage);
         quotation.setHeadcount(request.headcount());
         quotation.setSubtotal(calc.subtotal);
         quotation.setDiscountAmount(calc.discountAmount);
         quotation.setEstimatedTotal(calc.estimatedTotal);
         quotation.setFinalPrice(null);
-        quotation.setRemarks(request.remarks());
         quotation.setStatus(QuotationStatus.PENDING);
-        quotation.setReviewedBy(null);
-        quotation.setSubmittedAt(LocalDateTime.now());
 
         // First save: the database creates the ID
-        QuotationRequest savedQuotation = quotationRepository.save(quotation);
+        QuotationRequest saved = quotationRepository.save(quotation);
 
-        // Second save: replace the temporary value with the real code, for example QT-0007
-        savedQuotation.setReferenceCode(
-                ReferenceCodeUtil.format("QT", savedQuotation.getQuotationId()));
-        savedQuotation = quotationRepository.save(savedQuotation);
+        // Second save: replace the temporary value with the real code, for example Q-0007
+        saved.setReferenceCode(ReferenceCodeUtil.format("Q", saved.getQuotationId()));
+        saved = quotationRepository.save(saved);
 
         List<QuotationAddOn> savedAddOns = new ArrayList<>();
         for (PackageAddOn addOn : calc.selectedAddOns) {
-            QuotationAddOnId id = new QuotationAddOnId(savedQuotation.getQuotationId(), addOn.getAddOnId());
+            QuotationAddOnId id = new QuotationAddOnId(saved.getQuotationId(), addOn.getAddOnId());
             QuotationAddOn qAddOn = new QuotationAddOn();
             qAddOn.setId(id);
-            qAddOn.setQuotationRequest(savedQuotation);
+            qAddOn.setQuotationRequest(saved);
             qAddOn.setPackageAddOn(addOn);
             qAddOn.setPriceAtQuotation(addOn.getPrice());
             savedAddOns.add(quotationAddOnRepository.save(qAddOn));
         }
 
-        return toQuotationResponse(savedQuotation, savedAddOns);
+        return toTrackResponse(saved, savedAddOns);
     }
 
-    // Client: track quotation by reference code
+    // Client: track a quotation by its Q- code.
+    // Once the status is Quoted the response carries the final price and canBook = true.
     @Transactional(readOnly = true)
-    public QuotationResponse trackQuotation(String referenceCode) {
-        QuotationRequest quotation = quotationRepository.findByReferenceCode(referenceCode.trim())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Quotation request not found."));
-
+    public QuotationTrackResponse trackQuotation(String referenceCode) {
+        QuotationRequest quotation = findByCodeOrThrow(referenceCode);
         List<QuotationAddOn> addOns = quotationAddOnRepository
                 .findByQuotationRequestQuotationId(quotation.getQuotationId());
-
-        return toQuotationResponse(quotation, addOns);
+        return toTrackResponse(quotation, addOns);
     }
 
-    // Admin: list quotation requests (optionally filtered by status)
+    // Admin: list quotation requests (optionally filtered by status), newest first
     @Transactional(readOnly = true)
     public List<QuotationResponse> getAllQuotations(QuotationStatus status) {
         List<QuotationRequest> list = (status != null)
-                ? quotationRepository.findByStatusOrderBySubmittedAtDesc(status)
-                : quotationRepository.findAllByOrderBySubmittedAtDesc();
+                ? quotationRepository.findByStatusOrderByServiceCreatedAtDesc(status)
+                : quotationRepository.findAllByOrderByServiceCreatedAtDesc();
 
         return list.stream()
-                .map(q -> toQuotationResponse(
+                .map(q -> toAdminResponse(
                         q,
                         quotationAddOnRepository.findByQuotationRequestQuotationId(q.getQuotationId())))
                 .toList();
     }
 
-    // Admin: view single quotation request
+    // Admin: view a single quotation request
     @Transactional(readOnly = true)
     public QuotationResponse getQuotationById(Integer quotationId) {
         QuotationRequest quotation = quotationRepository.findById(quotationId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Quotation request not found."));
-
-        List<QuotationAddOn> addOns = quotationAddOnRepository
-                .findByQuotationRequestQuotationId(quotation.getQuotationId());
-
-        return toQuotationResponse(quotation, addOns);
+        return toAdminResponse(quotation, quotationAddOnRepository
+                .findByQuotationRequestQuotationId(quotation.getQuotationId()));
     }
 
-    // Admin: update quotation status in strict order (PENDING -> QUOTED -> CLOSED)
+    // Admin: look up a quotation by the Q- code (for example, the one typed into a booking form).
+    // This never reads Objective 1 tables. The admin does the cross-check by hand.
+    @Transactional(readOnly = true)
+    public QuotationResponse getQuotationByReferenceCode(String referenceCode) {
+        QuotationRequest quotation = findByCodeOrThrow(referenceCode);
+        return toAdminResponse(quotation, quotationAddOnRepository
+                .findByQuotationRequestQuotationId(quotation.getQuotationId()));
+    }
+
+    // Admin: update the status in strict order (PENDING -> QUOTED -> CLOSED).
+    // CLOSED means the admin has concluded the quotation (the client booked, declined, or let it
+    // expire). It does NOT mean the client accepted. The admin sets it manually.
     @Transactional
     public QuotationResponse reviewQuotation(
             Integer quotationId,
@@ -177,6 +196,11 @@ public class QuotationService {
 
         if (request.status() == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Target quotation status is required.");
+        }
+        if (request.remarks() != null && request.remarks().length() > REMARKS_MAX_LENGTH) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Remarks must be " + REMARKS_MAX_LENGTH + " characters or less.");
         }
 
         Admin admin = adminRepository.findById(adminId)
@@ -208,16 +232,25 @@ public class QuotationService {
                             + ". Status must follow PENDING -> QUOTED -> CLOSED.");
         }
 
+        // The admin who acted and the admin-only remarks are stored on the shared services row
+        ServiceRecord service = quotation.getService();
+        service.setHandledBy(admin);
         if (request.remarks() != null) {
-            quotation.setRemarks(request.remarks());
+            service.setRemarks(request.remarks());
         }
-        quotation.setReviewedBy(admin);
+        serviceRepository.save(service);
 
         QuotationRequest updated = quotationRepository.save(quotation);
-        List<QuotationAddOn> addOns = quotationAddOnRepository
-                .findByQuotationRequestQuotationId(updated.getQuotationId());
+        return toAdminResponse(updated, quotationAddOnRepository
+                .findByQuotationRequestQuotationId(updated.getQuotationId()));
+    }
 
-        return toQuotationResponse(updated, addOns);
+    private QuotationRequest findByCodeOrThrow(String referenceCode) {
+        if (referenceCode == null || referenceCode.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Reference code is required.");
+        }
+        return quotationRepository.findByReferenceCodeIgnoreCase(referenceCode.trim())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Quotation request not found."));
     }
 
     private CalculationResult computePricing(Integer packageId, Integer headcount, List<Integer> addOnIds) {
@@ -241,6 +274,9 @@ public class QuotationService {
 
         if (addOnIds != null && !addOnIds.isEmpty()) {
             Set<Integer> uniqueIds = new LinkedHashSet<>(addOnIds);
+            if (uniqueIds.contains(null)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Add-on IDs cannot be null.");
+            }
             for (Integer addOnId : uniqueIds) {
                 PackageAddOn addOn = addOnRepository.findById(addOnId)
                         .orElseThrow(() -> new ApiException(
@@ -293,24 +329,45 @@ public class QuotationService {
         );
     }
 
-    private QuotationResponse toQuotationResponse(QuotationRequest q, List<QuotationAddOn> addOns) {
-        List<QuotationAddOnResponse> addOnResponses = addOns.stream()
+    private List<QuotationAddOnResponse> toAddOnResponses(List<QuotationAddOn> addOns) {
+        return addOns.stream()
                 .map(qa -> new QuotationAddOnResponse(
                         qa.getPackageAddOn().getAddOnId(),
                         qa.getPackageAddOn().getAddOnName(),
                         qa.getPriceAtQuotation()
                 ))
                 .toList();
+    }
 
-        // The argument order must match the field order of the QuotationResponse record.
-        // The package name now comes before the package ID. If the compiler still complains,
-        // open QuotationResponse.java and match its field order exactly.
+    // Client view: no contact details, no admin remarks
+    private QuotationTrackResponse toTrackResponse(QuotationRequest q, List<QuotationAddOn> addOns) {
+        return new QuotationTrackResponse(
+                q.getReferenceCode(),
+                q.getService().getClientName(),
+                q.getOrganization(),
+                q.getPhotographyPackage().getPackageName(),
+                q.getHeadcount(),
+                q.getSubtotal(),
+                q.getDiscountAmount(),
+                q.getEstimatedTotal(),
+                q.getFinalPrice(),
+                q.getClientNotes(),
+                q.getStatus(),
+                q.getStatus() == QuotationStatus.QUOTED,
+                q.getService().getCreatedAt(),
+                toAddOnResponses(addOns)
+        );
+    }
+
+    // Admin view: everything, including contact details and the admin-only remarks
+    private QuotationResponse toAdminResponse(QuotationRequest q, List<QuotationAddOn> addOns) {
+        ServiceRecord service = q.getService();
         return new QuotationResponse(
                 q.getQuotationId(),
                 q.getReferenceCode(),
-                q.getClientName(),
+                service.getClientName(),
                 q.getOrganization(),
-                q.getContactNumber(),
+                service.getContactNumber(),
                 q.getEmail(),
                 q.getPhotographyPackage().getPackageName(),
                 q.getPhotographyPackage().getPackageId(),
@@ -319,11 +376,12 @@ public class QuotationService {
                 q.getDiscountAmount(),
                 q.getEstimatedTotal(),
                 q.getFinalPrice(),
-                q.getRemarks(),
+                q.getClientNotes(),
+                service.getRemarks(),
                 q.getStatus(),
-                q.getReviewedBy() != null ? q.getReviewedBy().getFullName() : null,
-                q.getSubmittedAt(),
-                addOnResponses
+                service.getHandledBy() != null ? service.getHandledBy().getFullName() : null,
+                service.getCreatedAt(),
+                toAddOnResponses(addOns)
         );
     }
 
