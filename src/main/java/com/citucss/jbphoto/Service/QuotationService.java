@@ -140,6 +140,13 @@ public class QuotationService {
         return toTrackResponse(saved, savedAddOns);
     }
 
+    private BigDecimal requireValidFinalPrice(BigDecimal price, String message) {
+        if (price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, message);
+        }
+        return price.setScale(2, RoundingMode.HALF_UP);
+    }
+
     // Client: track a quotation by its Q- code.
     // Once the status is Quoted the response carries the final price and canBook = true.
     @Transactional(readOnly = true)
@@ -210,33 +217,32 @@ public class QuotationService {
         QuotationStatus nextStatus = request.status();
 
         if (currentStatus == QuotationStatus.PENDING && nextStatus == QuotationStatus.QUOTED) {
-            if (request.finalPrice() == null || request.finalPrice().compareTo(BigDecimal.ZERO) <= 0) {
-                throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
-                        "A final price greater than zero is required before marking a request as Quoted.");
-            }
-            quotation.setFinalPrice(request.finalPrice().setScale(2, RoundingMode.HALF_UP));
+            quotation.setFinalPrice(requireValidFinalPrice(request.finalPrice(),
+                    "A final price greater than zero is required before marking a request as Quoted."));
             quotation.setStatus(QuotationStatus.QUOTED);
+        } else if (currentStatus == QuotationStatus.QUOTED && nextStatus == QuotationStatus.QUOTED) {
+            // Correction path: fix a mistaken final price while the request is still Quoted
+            quotation.setFinalPrice(requireValidFinalPrice(request.finalPrice(),
+                    "A new final price greater than zero is required to correct the price."));
         } else if (currentStatus == QuotationStatus.QUOTED && nextStatus == QuotationStatus.CLOSED) {
             if (request.finalPrice() != null) {
-                if (request.finalPrice().compareTo(BigDecimal.ZERO) <= 0) {
-                    throw new ApiException(HttpStatus.BAD_REQUEST, "Final price must be greater than zero.");
-                }
-                quotation.setFinalPrice(request.finalPrice().setScale(2, RoundingMode.HALF_UP));
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "The final price cannot be changed when closing a request.");
             }
             quotation.setStatus(QuotationStatus.CLOSED);
         } else {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "Invalid status transition from " + currentStatus + " to " + nextStatus
-                            + ". Status must follow PENDING -> QUOTED -> CLOSED.");
+                            + ". Allowed: PENDING -> QUOTED, QUOTED -> QUOTED (price correction only), QUOTED -> CLOSED.");
         }
 
         // The admin who acted and the admin-only remarks are stored on the shared services row
         ServiceRecord service = quotation.getService();
         service.setHandledBy(admin);
         if (request.remarks() != null) {
-            service.setRemarks(request.remarks());
+            String cleaned = request.remarks().trim();
+            service.setRemarks(cleaned.isEmpty() ? null : cleaned);
         }
         serviceRepository.save(service);
 

@@ -113,6 +113,31 @@ public class PackageService {
         return Map.of("action", "DELETED", "message", "Package permanently deleted.");
     }
 
+    // Admin: turn a deactivated package back on
+    @Transactional
+    public PackageResponse reactivatePackage(Integer packageId) {
+        PhotographyPackage pkg = findPackageOrThrow(packageId);
+        if (pkg.isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Package is already active.");
+        }
+        pkg.setActive(true);
+        return toPackageResponse(packageRepository.save(pkg), false);
+    }
+
+    // Admin: turn a deactivated add-on back on (its package must be active)
+    @Transactional
+    public AddOnResponse reactivateAddOn(Integer addOnId) {
+        PackageAddOn addOn = findAddOnOrThrow(addOnId);
+        if (addOn.isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Add-on is already active.");
+        }
+        if (!addOn.getPhotographyPackage().isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Reactivate the package first.");
+        }
+        addOn.setActive(true);
+        return toAddOnResponse(addOnRepository.save(addOn));
+    }
+
     // Admin: add an add-on to a package
     @Transactional
     public AddOnResponse createAddOn(Integer packageId, AddOnRequest request) {

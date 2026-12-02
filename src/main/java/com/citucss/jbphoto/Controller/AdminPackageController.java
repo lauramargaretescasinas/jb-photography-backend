@@ -72,4 +72,14 @@ public class AdminPackageController {
     public Map<String, String> deleteAddOn(@PathVariable Integer addOnId) {
         return packageService.deleteOrDeactivateAddOn(addOnId);
     }
+
+    @PutMapping("/{id}/reactivate")
+    public PackageResponse reactivatePackage(@PathVariable Integer id) {
+        return packageService.reactivatePackage(id);
+    }
+
+    @PutMapping("/add-ons/{addOnId}/reactivate")
+    public AddOnResponse reactivateAddOn(@PathVariable Integer addOnId) {
+        return packageService.reactivateAddOn(addOnId);
+    }
 }
