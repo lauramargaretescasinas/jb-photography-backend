@@ -17,4 +17,8 @@ public record BookingRequest(
 
         @Size(max = 255, message = "Venue details are too long") String venueDetails,
 
+        @Size(max = 1000, message = "Client notes must be 1000 characters or less") String clientNotes,
+
+        @Size(max = 20, message = "Quotation reference code is too long") String quotationRefCode,
+
         @NotNull(message = "Time slot is required") Integer slotId) {}

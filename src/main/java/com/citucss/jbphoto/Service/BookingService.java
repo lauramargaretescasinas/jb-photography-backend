@@ -45,6 +45,30 @@ public class BookingService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Venue details are required for school event coverage.");
         }
 
+        String notes = req.clientNotes() == null ? null : req.clientNotes().trim();
+        if (notes != null && notes.isEmpty()) notes = null;
+        String quotationCode = req.quotationRefCode() == null ? null : req.quotationRefCode().trim().toUpperCase();
+        if (quotationCode != null && quotationCode.isEmpty()) quotationCode = null;
+
+        if (req.bookingType() == BookingType.REFER_TO_QUOTED_PACKAGE) {
+            if (quotationCode == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Quotation reference code is required when booking a quoted package.");
+            }
+            // Format check only. It is never looked up in the quotation table (Objective 2).
+            if (!quotationCode.matches("^Q-\\d{4,}$")) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Invalid quotation reference code format (example: Q-0012).");
+            }
+        } else {
+            if (notes == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Please describe your session in the notes field.");
+            }
+            quotationCode = null; // not used for studio sessions or school events
+        }
+
+
         // Lock the slot row so two clients cannot take it at the same time
         TimeSlot slot = slotRepo.findByIdForUpdate(req.slotId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Time slot not found."));
@@ -65,6 +89,8 @@ public class BookingService {
         booking.setService(service);
         booking.setBookingType(req.bookingType());
         booking.setVenueDetails(venue == null || venue.isEmpty() ? null : venue);
+        booking.setClientNotes(notes);
+        booking.setQuotationRefCode(quotationCode);
         booking.setStatus(BookingStatus.PENDING);
         booking.setSlot(slot);
         booking.setReferenceCode(ReferenceCodeUtil.temp());
@@ -118,6 +144,11 @@ public class BookingService {
         if (remarks == null || remarks.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Remarks are required when declining.");
         }
+
+        if (remarks.trim().length() > 255) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Remarks must be 255 characters or less.");
+        }
+
         Admin admin = findAdmin(adminId);
         Booking booking = findByCode(referenceCode);
         assertPending(booking);
@@ -168,7 +199,7 @@ public class BookingService {
         TimeSlot s = b.getSlot();
         ServiceRecord sv = b.getService();
         return new BookingAdminResponse(b.getId(), b.getReferenceCode(), sv.getClientName(), sv.getContactNumber(),
-                b.getBookingType(), b.getVenueDetails(), b.getStatus(), sv.getRemarks(), s.getId(),
+                b.getBookingType(), b.getVenueDetails(), b.getClientNotes(), b.getQuotationRefCode(), b.getStatus(), sv.getRemarks(), s.getId(),
                 s.getSlotDate(), s.getStartTime(), s.getEndTime(),
                 sv.getHandledBy() == null ? null : sv.getHandledBy().getFullName(), sv.getCreatedAt());
     }

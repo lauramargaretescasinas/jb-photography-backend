@@ -26,6 +26,13 @@ public class Booking {
     @Column(name = "venue_details", length = 255)
     private String venueDetails;
 
+    @Column(name = "client_notes", columnDefinition = "TEXT")
+    private String clientNotes;
+
+    // Plain text only. No foreign key and no link to Objective 2.
+    @Column(name = "quotation_ref_code", length = 20)
+    private String quotationRefCode;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private BookingStatus status = BookingStatus.PENDING;
@@ -50,4 +57,8 @@ public class Booking {
     public void setStatus(BookingStatus status) { this.status = status; }
     public TimeSlot getSlot() { return slot; }
     public void setSlot(TimeSlot slot) { this.slot = slot; }
+    public String getClientNotes() { return clientNotes; }
+    public void setClientNotes(String clientNotes) { this.clientNotes = clientNotes; }
+    public String getQuotationRefCode() { return quotationRefCode; }
+    public void setQuotationRefCode(String quotationRefCode) { this.quotationRefCode = quotationRefCode; }
 }
