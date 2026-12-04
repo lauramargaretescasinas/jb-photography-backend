@@ -300,7 +300,7 @@ public class QuotationService {
                 }
 
                 selectedAddOns.add(addOn);
-                addOnsTotal = addOnsTotal.add(addOn.getPrice());
+                addOnsTotal = addOnsTotal.add(addOn.getPrice().multiply(BigDecimal.valueOf(headcount)));
             }
         }
 
