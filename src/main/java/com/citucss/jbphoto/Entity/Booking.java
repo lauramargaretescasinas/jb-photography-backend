@@ -23,9 +23,6 @@ public class Booking {
     @Column(name = "booking_type", nullable = false)
     private BookingType bookingType;
 
-    @Column(name = "venue_details", length = 255)
-    private String venueDetails;
-
     @Column(name = "client_notes", columnDefinition = "TEXT")
     private String clientNotes;
 
@@ -51,8 +48,6 @@ public class Booking {
     public void setReferenceCode(String referenceCode) { this.referenceCode = referenceCode; }
     public BookingType getBookingType() { return bookingType; }
     public void setBookingType(BookingType bookingType) { this.bookingType = bookingType; }
-    public String getVenueDetails() { return venueDetails; }
-    public void setVenueDetails(String venueDetails) { this.venueDetails = venueDetails; }
     public BookingStatus getStatus() { return status; }
     public void setStatus(BookingStatus status) { this.status = status; }
     public TimeSlot getSlot() { return slot; }

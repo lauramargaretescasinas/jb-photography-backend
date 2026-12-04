@@ -24,6 +24,8 @@ import java.util.List;
 
 @Service
 public class BookingService {
+    private static final int MAX_PENDING_PER_CONTACT = 3;
+
     private final BookingRepository bookingRepo;
     private final ServiceRecordRepository serviceRepo;
     private final TimeSlotRepository slotRepo;
@@ -37,18 +39,18 @@ public class BookingService {
         this.adminRepo = adminRepo;
     }
 
+    private String clean(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        return t.isEmpty() ? null : t;
+    }
+
     // UC-01 Submit Booking Request
     @Transactional
     public BookingTrackResponse submit(BookingRequest req) {
-        String venue = req.venueDetails() == null ? null : req.venueDetails().trim();
-        if (req.bookingType() == BookingType.SCHOOL_EVENT && (venue == null || venue.isEmpty())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Venue details are required for school event coverage.");
-        }
-
-        String notes = req.clientNotes() == null ? null : req.clientNotes().trim();
-        if (notes != null && notes.isEmpty()) notes = null;
-        String quotationCode = req.quotationRefCode() == null ? null : req.quotationRefCode().trim().toUpperCase();
-        if (quotationCode != null && quotationCode.isEmpty()) quotationCode = null;
+        String notes = clean(req.clientNotes());
+        String quotationCode = clean(req.quotationRefCode());
+        if (quotationCode != null) quotationCode = quotationCode.toUpperCase();
 
         if (req.bookingType() == BookingType.REFER_TO_QUOTED_PACKAGE) {
             if (quotationCode == null) {
@@ -60,14 +62,22 @@ public class BookingService {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
                         "Invalid quotation reference code format (example: Q-0012).");
             }
+            notes = null;
         } else {
             if (notes == null) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Please describe your session in the notes field.");
+                        "Please add notes about your shoot (venue, number of people, what you want photographed).");
             }
-            quotationCode = null; // not used for studio sessions or school events
+            quotationCode = null;
         }
 
+        // Stops one person from holding every slot
+        String contact = req.contactNumber().trim();
+        if (bookingRepo.countByContactAndStatus(contact, BookingStatus.PENDING) >= MAX_PENDING_PER_CONTACT) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
+                    "You already have " + MAX_PENDING_PER_CONTACT
+                            + " pending booking requests. Please wait for the studio to review them.");
+        }
 
         // Lock the slot row so two clients cannot take it at the same time
         TimeSlot slot = slotRepo.findByIdForUpdate(req.slotId())
@@ -81,14 +91,13 @@ public class BookingService {
         ServiceRecord service = new ServiceRecord();
         service.setServiceType(ServiceType.BOOKING);
         service.setClientName(req.clientName().trim());
-        service.setContactNumber(req.contactNumber().trim());
+        service.setContactNumber(contact);
         service = serviceRepo.save(service);
 
         // 2. The booking that belongs to it
         Booking booking = new Booking();
         booking.setService(service);
         booking.setBookingType(req.bookingType());
-        booking.setVenueDetails(venue == null || venue.isEmpty() ? null : venue);
         booking.setClientNotes(notes);
         booking.setQuotationRefCode(quotationCode);
         booking.setStatus(BookingStatus.PENDING);
@@ -192,14 +201,14 @@ public class BookingService {
     private BookingTrackResponse toTrackResponse(Booking b) {
         TimeSlot s = b.getSlot();
         return new BookingTrackResponse(b.getReferenceCode(), b.getBookingType(), s.getSlotDate(),
-                s.getStartTime(), s.getEndTime(), b.getVenueDetails(), b.getStatus());
+                s.getStartTime(), s.getEndTime(), b.getClientNotes(), b.getQuotationRefCode(), b.getStatus());
     }
 
     private BookingAdminResponse toAdminResponse(Booking b) {
         TimeSlot s = b.getSlot();
         ServiceRecord sv = b.getService();
         return new BookingAdminResponse(b.getId(), b.getReferenceCode(), sv.getClientName(), sv.getContactNumber(),
-                b.getBookingType(), b.getVenueDetails(), b.getClientNotes(), b.getQuotationRefCode(), b.getStatus(), sv.getRemarks(), s.getId(),
+                b.getBookingType(), b.getClientNotes(), b.getQuotationRefCode(), b.getStatus(), sv.getRemarks(), s.getId(),
                 s.getSlotDate(), s.getStartTime(), s.getEndTime(),
                 sv.getHandledBy() == null ? null : sv.getHandledBy().getFullName(), sv.getCreatedAt());
     }

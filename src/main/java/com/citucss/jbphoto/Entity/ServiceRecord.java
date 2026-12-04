@@ -33,7 +33,7 @@ public class ServiceRecord {
     private LocalDateTime createdAt;
 
     @PrePersist
-    void onCreate() { createdAt = LocalDateTime.now(); }
+    void onCreate() { createdAt = LocalDateTime.now(java.time.ZoneId.of("Asia/Manila")); }
 
     public ServiceRecord() {}
 

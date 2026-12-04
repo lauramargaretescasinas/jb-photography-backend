@@ -7,4 +7,4 @@ import java.time.LocalTime;
 
 public record BookingTrackResponse(String referenceCode, BookingType bookingType,
                                    LocalDate slotDate, LocalTime startTime, LocalTime endTime,
-                                   String venueDetails, BookingStatus status) {}
+                                   String clientNotes, String quotationRefCode, BookingStatus status) {}
