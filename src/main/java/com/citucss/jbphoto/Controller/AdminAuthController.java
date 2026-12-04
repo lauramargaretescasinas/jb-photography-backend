@@ -2,6 +2,7 @@ package com.citucss.jbphoto.Controller;
 
 import com.citucss.jbphoto.Dto.AdminResponse;
 import com.citucss.jbphoto.Dto.LoginRequest;
+import com.citucss.jbphoto.Dto.RegisterRequest;
 import com.citucss.jbphoto.Entity.Admin;
 import com.citucss.jbphoto.Service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,7 +24,7 @@ public class AdminAuthController {
 
     @PostMapping("/login")
     public AdminResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
-        Admin admin = authService.login(request.username(), request.password());
+        Admin admin = authService.login(request.username(), request.password(), httpRequest.getRemoteAddr());
 
         // Start a fresh session on every login
         HttpSession old = httpRequest.getSession(false);
@@ -34,6 +35,12 @@ public class AdminAuthController {
         session.setAttribute(SESSION_KEY, admin.getId());
 
         return authService.toResponse(admin);
+    }
+
+    @PostMapping("/register")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AdminResponse register(@Valid @RequestBody RegisterRequest request, HttpServletRequest httpRequest) {
+        return authService.register(request, httpRequest.getRemoteAddr());
     }
 
     @PostMapping("/logout")
