@@ -57,6 +57,9 @@ public class AuthService {
             limiter.recordFailure(key);
             throw new ApiException(HttpStatus.FORBIDDEN, "Invalid studio access code.");
         }
+        if (req.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Password is too long. Use 72 bytes or fewer.");
+        }
 
         String username = req.username().trim().toLowerCase();
         if (adminRepo.existsByUsername(username)) {
