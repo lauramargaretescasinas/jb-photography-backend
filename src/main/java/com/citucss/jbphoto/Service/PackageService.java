@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
-
+import org.springframework.data.domain.Sort;
 @Service
 public class PackageService {
 
@@ -42,7 +42,7 @@ public class PackageService {
     // Client: browse active packages with their active add-ons
     @Transactional(readOnly = true)
     public List<PackageResponse> getActivePackages() {
-        return packageRepository.findByIsActiveTrue()
+        return packageRepository.findByIsActiveTrueOrderByPackageIdAsc()
                 .stream()
                 .map(pkg -> toPackageResponse(pkg, true))
                 .toList();
@@ -61,7 +61,7 @@ public class PackageService {
     // Admin: view all packages (including inactive) and all add-ons
     @Transactional(readOnly = true)
     public List<PackageResponse> getAllPackagesForAdmin() {
-        return packageRepository.findAll()
+        return packageRepository.findAll(Sort.by("packageId"))
                 .stream()
                 .map(pkg -> toPackageResponse(pkg, false))
                 .toList();
@@ -261,8 +261,8 @@ public class PackageService {
 
     private PackageResponse toPackageResponse(PhotographyPackage pkg, boolean activeAddOnsOnly) {
         List<PackageAddOn> addOns = activeAddOnsOnly
-                ? addOnRepository.findByPhotographyPackagePackageIdAndIsActiveTrue(pkg.getPackageId())
-                : addOnRepository.findByPhotographyPackagePackageId(pkg.getPackageId());
+                ? addOnRepository.findByPhotographyPackagePackageIdAndIsActiveTrueOrderByAddOnIdAsc(pkg.getPackageId())
+                : addOnRepository.findByPhotographyPackagePackageIdOrderByAddOnIdAsc(pkg.getPackageId());
 
         List<AddOnResponse> addOnResponses = addOns.stream()
                 .map(this::toAddOnResponse)
@@ -280,6 +280,8 @@ public class PackageService {
                 pkg.getBulkMinHeadcount(),
                 pkg.getBulkDiscountPercent(),
                 pkg.isActive(),
+                (int) quotationRepository.countByPhotographyPackagePackageIdAndStatus(
+                        pkg.getPackageId(), QuotationStatus.PENDING),
                 addOnResponses
         );
     }
@@ -291,7 +293,9 @@ public class PackageService {
                 addOn.getAddOnName(),
                 addOn.getDescription(),
                 addOn.getPrice(),
-                addOn.isActive()
+                addOn.isActive(),
+                (int) quotationAddOnRepository.countByPackageAddOnAddOnIdAndQuotationRequestStatus(
+                        addOn.getAddOnId(), QuotationStatus.PENDING)
         );
     }
 }

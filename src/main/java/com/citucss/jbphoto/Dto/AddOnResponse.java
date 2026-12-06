@@ -8,4 +8,5 @@ public record AddOnResponse(
         String addOnName,
         String description,
         BigDecimal price,
-        boolean isActive) {}
+        boolean isActive,
+        int pendingQuotations) {}

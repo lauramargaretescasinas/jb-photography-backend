@@ -16,4 +16,5 @@ public record PackageResponse(
         Integer bulkMinHeadcount,
         BigDecimal bulkDiscountPercent,
         boolean isActive,
+        int pendingQuotations,
         List<AddOnResponse> addOns) {}

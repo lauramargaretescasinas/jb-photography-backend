@@ -20,4 +20,6 @@ public interface QuotationRequestRepository extends JpaRepository<QuotationReque
     boolean existsByPhotographyPackagePackageId(Integer packageId);
 
     boolean existsByPhotographyPackagePackageIdAndStatus(Integer packageId, QuotationStatus status);
+
+    long countByPhotographyPackagePackageIdAndStatus(Integer packageId, QuotationStatus status);
 }

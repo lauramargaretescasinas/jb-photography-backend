@@ -8,4 +8,5 @@ public interface PhotographyPackageRepository extends JpaRepository<PhotographyP
     List<PhotographyPackage> findByIsActiveTrue();
     boolean existsByPackageNameIgnoreCase(String packageName);
     boolean existsByPackageNameIgnoreCaseAndPackageIdNot(String packageName, Integer packageId);
+    List<PhotographyPackage> findByIsActiveTrueOrderByPackageIdAsc();
 }

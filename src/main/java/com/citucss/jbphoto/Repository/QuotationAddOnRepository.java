@@ -10,4 +10,5 @@ public interface QuotationAddOnRepository extends JpaRepository<QuotationAddOn, 
     List<QuotationAddOn> findByQuotationRequestQuotationId(Integer quotationId);
     boolean existsByPackageAddOnAddOnId(Integer addOnId);
     boolean existsByPackageAddOnAddOnIdAndQuotationRequestStatus(Integer addOnId, QuotationStatus status);
+    long countByPackageAddOnAddOnIdAndQuotationRequestStatus(Integer addOnId, QuotationStatus status);
 }
