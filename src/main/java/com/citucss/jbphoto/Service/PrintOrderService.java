@@ -253,7 +253,7 @@ public class PrintOrderService {
     private String normalize(String referenceCode) {
         String code = referenceCode == null ? "" : referenceCode.trim().toUpperCase();
         if (!code.matches("^PO-\\d{4,}$")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid reference code format (example: PO-0012).");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid reference code format (example: PO-0001).");
         }
         return code;
     }
