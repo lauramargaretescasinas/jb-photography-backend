@@ -138,6 +138,38 @@ public class PackageService {
         return toAddOnResponse(addOnRepository.save(addOn));
     }
 
+    @Transactional
+    public PackageResponse deactivatePackage(Integer packageId) {
+        PhotographyPackage pkg = findPackageOrThrow(packageId);
+        if (!pkg.isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Package is already deactivated.");
+        }
+        if (quotationRepository.existsByPhotographyPackagePackageIdAndStatus(
+                packageId, QuotationStatus.PENDING)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Cannot deactivate a package with pending quotation requests.");
+        }
+        pkg.setActive(false);
+        return toPackageResponse(packageRepository.save(pkg), false);
+    }
+
+
+    @Transactional
+    public AddOnResponse deactivateAddOn(Integer addOnId) {
+        PackageAddOn addOn = findAddOnOrThrow(addOnId);
+        if (!addOn.isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Add-on is already deactivated.");
+        }
+        if (quotationAddOnRepository.existsByPackageAddOnAddOnIdAndQuotationRequestStatus(
+                addOnId, QuotationStatus.PENDING)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Cannot deactivate an add-on used by pending quotation requests.");
+        }
+        addOn.setActive(false);
+        return toAddOnResponse(addOnRepository.save(addOn));
+    }
+
+
     // Admin: add an add-on to a package
     @Transactional
     public AddOnResponse createAddOn(Integer packageId, AddOnRequest request) {

@@ -82,4 +82,14 @@ public class AdminPackageController {
     public AddOnResponse reactivateAddOn(@PathVariable Integer addOnId) {
         return packageService.reactivateAddOn(addOnId);
     }
+
+    @PutMapping("/{id}/deactivate")
+    public PackageResponse deactivatePackage(@PathVariable Integer id) {
+        return packageService.deactivatePackage(id);
+    }
+
+    @PutMapping("/add-ons/{addOnId}/deactivate")
+    public AddOnResponse deactivateAddOn(@PathVariable Integer addOnId) {
+        return packageService.deactivateAddOn(addOnId);
+    }
 }
