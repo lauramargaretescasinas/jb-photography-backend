@@ -5,6 +5,7 @@ import com.citucss.jbphoto.Enums.QuotationStatus;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import com.citucss.jbphoto.Enums.PackageTier;
 
 /**
  * Full quotation details for the ADMIN side only.
@@ -18,6 +19,7 @@ public record QuotationResponse(
         String contactNumber,
         String email,
         String packageName,
+        PackageTier packageTier,
         Integer packageId,
         Integer headcount,
         BigDecimal subtotal,

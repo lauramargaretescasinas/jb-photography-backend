@@ -5,6 +5,7 @@ import com.citucss.jbphoto.Enums.QuotationStatus;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import com.citucss.jbphoto.Enums.PackageTier;
 
 /**
  * What the CLIENT sees after submitting or tracking a quotation by its Q- code.
@@ -15,6 +16,7 @@ public record QuotationTrackResponse(
         String clientName,
         String organization,
         String packageName,
+        PackageTier packageTier,
         Integer headcount,
         BigDecimal subtotal,
         BigDecimal discountAmount,
